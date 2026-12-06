@@ -71,6 +71,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK (android.jar uchun)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 29
+        run: sdkmanager "platforms;android-29"
+
       - name: Download baksmali
         run: |
           curl -L -o baksmali.jar \
@@ -83,6 +89,7 @@ jobs:
             Tooling/protect-cli/src/main/resources/runtime/smali/
         env:
           BAKSMALI_JAR: ${{ github.workspace }}/baksmali.jar
+          ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-29/android.jar
 
       - name: Build protect.jar
         working-directory: Tooling/protect-cli
