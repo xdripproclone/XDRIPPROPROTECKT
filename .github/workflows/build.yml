@@ -1,0 +1,97 @@
+name: Build XDRIPPRO Protect (arm64-v8a)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Loyihani unzip qilish
+        run: |
+          unzip -q XDRIPPRO-Protect.zip
+          # zip ichida "XDRIPPRO-Protect/" papkasi bor — kontentini
+          # (dotfile'lar bilan birga, .github/.gitignore kiradi) repo
+          # root'ga ko'chiramiz, shunda qolgan qadamlardagi yo'llar
+          # o'zgarmasdan ishlayveradi.
+          cp -r XDRIPPRO-Protect/. .
+          rm -rf XDRIPPRO-Protect
+
+      - name: Set up NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+
+      - name: Configure CMake (arm64-v8a)
+        run: |
+          cmake -B build \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.setup-ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Run native unit tests
+        run: |
+          echo "TODO(Phase 4): Tests/ papkasidagi gtest ishga tushiriladi"
+
+      - name: Upload .so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libxdrippro_core-arm64
+          path: build/libxdrippro_core.so
+
+  build-protect-jar:
+    needs: build-native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Loyihani unzip qilish
+        run: |
+          unzip -q XDRIPPRO-Protect.zip
+          cp -r XDRIPPRO-Protect/. .
+          rm -rf XDRIPPRO-Protect
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: libxdrippro_core-arm64
+          path: Tooling/protect-cli/src/main/resources/runtime/lib/arm64-v8a/
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download baksmali
+        run: |
+          curl -L -o baksmali.jar \
+            https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar
+
+      - name: Generate smali from Kotlin SDK sources
+        run: |
+          bash Tooling/protection-jar/generate_smali.sh
+          cp -r Tooling/protection-jar/runtime/smali/* \
+            Tooling/protect-cli/src/main/resources/runtime/smali/
+        env:
+          BAKSMALI_JAR: ${{ github.workspace }}/baksmali.jar
+
+      - name: Build protect.jar
+        working-directory: Tooling/protect-cli
+        run: |
+          chmod +x gradlew || true
+          ./gradlew shadowJar
+
+      - name: Upload protect.jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: protect-jar
+          path: Tooling/protect-cli/build/libs/protect.jar
